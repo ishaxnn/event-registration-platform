@@ -27,6 +27,11 @@ public class EventController {
 		return eventService.listEvents();
 	}
 
+	@GetMapping("/{eventId}")
+	public EventResponse getEvent(@PathVariable long eventId) {
+		return eventService.getEvent(eventId);
+	}
+
 	@PostMapping
 	public ResponseEntity<EventResponse> createEvent(@Valid @RequestBody CreateEventRequest request) {
 		EventResponse createdEvent = eventService.createEvent(request);

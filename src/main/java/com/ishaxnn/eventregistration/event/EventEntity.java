@@ -74,4 +74,17 @@ public class EventEntity {
 	public int getRegisteredCount() {
 		return registeredCount;
 	}
+
+	public void reserveSeat() {
+		if (registeredCount >= capacity) {
+			throw new IllegalStateException("Event capacity has been reached.");
+		}
+		registeredCount++;
+	}
+
+	public void releaseSeat() {
+		if (registeredCount > 0) {
+			registeredCount--;
+		}
+	}
 }

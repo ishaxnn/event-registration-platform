@@ -3,6 +3,9 @@ package com.ishaxnn.eventregistration.event;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class EventService {
@@ -28,6 +31,13 @@ public class EventService {
 		return eventRepository.findAllByOrderByStartsAtAsc().stream()
 				.map(this::toResponse)
 				.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public EventResponse getEvent(long eventId) {
+		EventEntity event = eventRepository.findById(eventId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found."));
+		return toResponse(event);
 	}
 
 	private EventResponse toResponse(EventEntity event) {
