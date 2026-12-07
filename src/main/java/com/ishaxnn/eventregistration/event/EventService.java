@@ -1,38 +1,44 @@
 package com.ishaxnn.eventregistration.event;
 
-import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.springframework.stereotype.Service;
 
 @Service
 public class EventService {
 
-	private final AtomicLong nextId = new AtomicLong(1);
-	private final ConcurrentMap<Long, EventResponse> events = new ConcurrentHashMap<>();
+	private final EventRepository eventRepository;
+
+	public EventService(EventRepository eventRepository) {
+		this.eventRepository = eventRepository;
+	}
 
 	public EventResponse createEvent(CreateEventRequest request) {
-		long id = nextId.getAndIncrement();
-		EventResponse event = new EventResponse(
-				id,
+		EventEntity event = new EventEntity(
 				request.title(),
 				request.description(),
 				request.location(),
 				request.startsAt(),
-				request.capacity(),
-				0,
 				request.capacity());
 
-		events.put(id, event);
-		return event;
+		return toResponse(eventRepository.save(event));
 	}
 
 	public List<EventResponse> listEvents() {
-		return events.values().stream()
-				.sorted(Comparator.comparing(EventResponse::startsAt))
+		return eventRepository.findAllByOrderByStartsAtAsc().stream()
+				.map(this::toResponse)
 				.toList();
+	}
+
+	private EventResponse toResponse(EventEntity event) {
+		return new EventResponse(
+				event.getId(),
+				event.getTitle(),
+				event.getDescription(),
+				event.getLocation(),
+				event.getStartsAt(),
+				event.getCapacity(),
+				event.getRegisteredCount(),
+				event.getCapacity() - event.getRegisteredCount());
 	}
 }

@@ -6,12 +6,12 @@ A beginner-friendly Spring Boot REST API that will grow into an event registrati
 
 - Java 21 and Spring Boot
 - Spring Web, Validation, and Data JPA
-- H2 in-memory database for local development
+- File-backed H2 database for local development
 - `GET /api/health` health check
 - `POST /api/events` create an event
 - `GET /api/events` list events by start time
 
-Events are currently stored in memory, so they reset when the application restarts. Database persistence is the next milestone.
+Events are stored in the local H2 database under `data/`, so they remain available after the application restarts. These local database files are ignored by Git.
 
 ## Run locally
 
@@ -54,10 +54,15 @@ Invoke-RestMethod -Method Post `
 
 The API returns the created event with `registeredCount` set to `0` and `availableSeats` equal to its capacity. Call `GET http://localhost:8080/api/events` to list all events.
 
+## Local database
+
+On its first start, the application creates the `data/` folder and the event table automatically. To reset your local data, stop the application and remove the `data/` folder.
+
 ## Project milestones
 
 - [x] Create and list events.
-- [ ] Persist events and registrations.
+- [x] Persist events in the local database.
+- [ ] Persist registrations.
 - [ ] Enforce capacity and manage the waitlist.
 - [ ] Add attendee accounts, authentication, and admin roles.
 - [ ] Add QR tickets, email notifications, and admin analytics.
