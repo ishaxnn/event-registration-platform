@@ -7,7 +7,11 @@ A beginner-friendly Spring Boot REST API that will grow into an event registrati
 - Java 21 and Spring Boot
 - Spring Web, Validation, and Data JPA
 - H2 in-memory database for local development
-- `GET /api/health` starter endpoint
+- `GET /api/health` health check
+- `POST /api/events` create an event
+- `GET /api/events` list events by start time
+
+Events are currently stored in memory, so they reset when the application restarts. Database persistence is the next milestone.
 
 ## Run locally
 
@@ -29,10 +33,31 @@ It should return:
 {"status":"ok"}
 ```
 
-## Planned milestones
+## Create an event
 
-1. Create and list events.
-2. Persist events and registrations.
-3. Enforce capacity and manage the waitlist.
-4. Add attendee accounts, authentication, and admin roles.
-5. Add QR tickets, email notifications, and admin analytics.
+With the application running, use PowerShell:
+
+```powershell
+$event = @{
+  title = "Spring Meetup"
+  description = "An evening meetup for local developers."
+  location = "Community Hall"
+  startsAt = "2027-01-20T18:00:00+05:30"
+  capacity = 100
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post `
+  -Uri http://localhost:8080/api/events `
+  -ContentType "application/json" `
+  -Body $event
+```
+
+The API returns the created event with `registeredCount` set to `0` and `availableSeats` equal to its capacity. Call `GET http://localhost:8080/api/events` to list all events.
+
+## Project milestones
+
+- [x] Create and list events.
+- [ ] Persist events and registrations.
+- [ ] Enforce capacity and manage the waitlist.
+- [ ] Add attendee accounts, authentication, and admin roles.
+- [ ] Add QR tickets, email notifications, and admin analytics.
