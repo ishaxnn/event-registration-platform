@@ -3,6 +3,7 @@ package com.ishaxnn.eventregistration.ticket;
 import com.ishaxnn.eventregistration.registration.RegistrationEntity;
 import com.ishaxnn.eventregistration.registration.RegistrationStatus;
 import com.ishaxnn.eventregistration.security.AuthPrincipal;
+import com.ishaxnn.eventregistration.notification.TicketIssuedNotification;
 import com.ishaxnn.eventregistration.user.UserRole;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;

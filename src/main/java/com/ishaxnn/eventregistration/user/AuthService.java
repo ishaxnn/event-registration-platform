@@ -17,11 +17,17 @@ public class AuthService {
 	private final UserRepository userRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtService jwtService;
+	private final LoginAttemptTracker loginAttemptTracker;
 
-	public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
+	public AuthService(
+			UserRepository userRepository,
+			PasswordEncoder passwordEncoder,
+			JwtService jwtService,
+			LoginAttemptTracker loginAttemptTracker) {
 		this.userRepository = userRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtService = jwtService;
+		this.loginAttemptTracker = loginAttemptTracker;
 	}
 
 	@Transactional
@@ -47,9 +53,14 @@ public class AuthService {
 
 	@Transactional(readOnly = true)
 	public LoginResponse login(LoginRequest request) {
-		UserEntity user = userRepository.findByEmailIgnoreCase(normalizeEmail(request.email()))
-				.filter(found -> passwordEncoder.matches(request.password(), found.getPasswordHash()))
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password."));
+		String email = normalizeEmail(request.email());
+		loginAttemptTracker.rejectIfBlocked(email);
+		UserEntity user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+		if (user == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+			loginAttemptTracker.recordFailure(email);
+			throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
+		}
+		loginAttemptTracker.clear(email);
 		return new LoginResponse(jwtService.issueToken(user), "Bearer", JwtService.TOKEN_LIFETIME_SECONDS);
 	}
 

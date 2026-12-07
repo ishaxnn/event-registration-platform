@@ -5,37 +5,49 @@ A Spring Boot REST API for creating events, registering attendees, managing capa
 ## Stack
 
 - Java 21 and Spring Boot
-- Spring Web, Validation, Data JPA, and Security
-- H2 file database for local development
+- Spring Web, Validation, Data JPA, Security, and Redis
+- MySQL for application data; Redis for temporary login-failure limits
 - JWT bearer tokens and BCrypt password hashes
-- ZXing for QR ticket images
-- SMTP email (optional; disabled by default)
+- ZXing QR ticket images
+- Optional SMTP email (disabled by default)
+- Docker Compose for local app, MySQL, and Redis
 
-## Run locally
+## Run locally with Docker
 
-Install a Java 21 JDK. In PowerShell, open this project folder and configure an admin account before the first startup:
-
-```powershell
-$env:ADMIN_EMAIL = "admin@example.com"
-$env:ADMIN_PASSWORD = "replace-with-a-long-unique-password"
-$env:ADMIN_NAME = "Event Admin"
-
-# Optional: keep JWT tokens valid across app restarts.
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$secretBytes = New-Object byte[] 32
-$rng.GetBytes($secretBytes)
-$env:APP_JWT_SECRET = [Convert]::ToBase64String($secretBytes)
-
-.\mvnw.cmd spring-boot:run
-```
-
-The first startup creates the local database in `data/`. Local database files are ignored by Git. If `APP_JWT_SECRET` is omitted, the app generates a temporary key at startup, and existing tokens stop working when it restarts. Admin variables can be left unset, but then no admin account is seeded and admin-only routes cannot be used.
-
-In a second PowerShell window, check the app:
+Install Docker Desktop and start it. In PowerShell, from this project folder:
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/api/health
+Copy-Item .env.example .env
+notepad .env
 ```
+
+Replace all placeholder passwords in `.env` with unique passwords, and set a strong admin password. The admin password must be 12–72 UTF-8 bytes. You can generate a JWT key with:
+
+```powershell
+$bytes = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+[Convert]::ToBase64String($bytes)
+```
+
+Paste that value into `APP_JWT_SECRET`, save `.env`, then start the services:
+
+```powershell
+docker compose up --build
+```
+
+Check the API at `http://localhost:8080/api/health`. Stop it with `Ctrl+C`, or run `docker compose down` from another terminal. MySQL and Redis data persist in Docker volumes; `docker compose down -v` deletes that local data.
+
+Do not commit `.env`. It is ignored by Git. The committed `.env.example` contains placeholders only.
+
+## Run tests
+
+Install Java 21 and run:
+
+```powershell
+.\mvnw.cmd test
+```
+
+Tests use a temporary H2 database and an in-memory login-attempt tracker. They do not need a running MySQL or Redis instance.
 
 ## API routes
 
@@ -58,10 +70,10 @@ Protected routes require `Authorization: Bearer <accessToken>`.
 
 ## Try it with PowerShell
 
-Log in as the admin seeded above, then create an event:
+Log in as the admin configured in `.env`, then create an event:
 
 ```powershell
-$adminLogin = @{ email = "admin@example.com"; password = "replace-with-a-long-unique-password" } | ConvertTo-Json
+$adminLogin = @{ email = "admin@example.com"; password = "your-admin-password" } | ConvertTo-Json
 $adminToken = (Invoke-RestMethod -Method Post `
   -Uri http://localhost:8080/api/auth/login `
   -ContentType "application/json" -Body $adminLogin).accessToken
@@ -80,48 +92,55 @@ $createdEvent = Invoke-RestMethod -Method Post `
   -ContentType "application/json" -Body $event
 ```
 
-Register an attendee and log in with that account:
+Create an attendee, sign in as them, then register for the event:
 
 ```powershell
-$attendee = @{
-  fullName = "Alex Example"
-  email = "alex@example.com"
-  password = "replace-with-a-long-unique-password"
-} | ConvertTo-Json
-
-Invoke-RestMethod -Method Post `
-  -Uri http://localhost:8080/api/auth/register `
+$attendee = @{ fullName = "Alex Example"; email = "alex@example.com"; password = "your-attendee-password" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/register `
   -ContentType "application/json" -Body $attendee
 
-$attendeeLogin = @{ email = "alex@example.com"; password = "replace-with-a-long-unique-password" } | ConvertTo-Json
-$attendeeToken = (Invoke-RestMethod -Method Post `
-  -Uri http://localhost:8080/api/auth/login `
+$attendeeLogin = @{ email = "alex@example.com"; password = "your-attendee-password" } | ConvertTo-Json
+$attendeeToken = (Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/auth/login `
   -ContentType "application/json" -Body $attendeeLogin).accessToken
-```
 
-Register for the event with the attendee token:
-
-```powershell
 Invoke-RestMethod -Method Post `
   -Uri "http://localhost:8080/api/events/$($createdEvent.id)/registrations" `
   -Headers @{ Authorization = "Bearer $attendeeToken" }
 ```
 
-A confirmed response includes a ticket code and QR route; when the event is full, it includes the waitlist position. Cancelling a confirmed registration promotes the first person on the waitlist and issues their ticket.
+A confirmed response includes a ticket code and QR route. When an event is full, the API returns a waitlist position. Cancelling a confirmed registration promotes the first person on the waitlist and issues their ticket.
 
 ## Email configuration
 
-Ticket emails are sent after the database transaction commits. Sending is disabled by default. To enable SMTP, set `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_FROM` in the environment before starting the app. If email is disabled or delivery fails, the registration and ticket remain saved; the app logs the email status.
+Ticket emails are sent after the database transaction commits. Sending is disabled by default. To enable SMTP, set `MAIL_ENABLED=true`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_FROM` in the app environment. If email is disabled or delivery fails, the registration and ticket remain saved; the app logs the email status.
+
+## Deploy on Railway
+
+The repository includes a Dockerfile, which Railway can use when deploying the GitHub repository. In a Railway project:
+
+1. Add this GitHub repository as a service. Add separate MySQL and Redis database services in the same project.
+2. In the app service variables, reference the database services' private variables:
+   - `DB_URL=jdbc:mysql://${{MySQL.MYSQLHOST}}:${{MySQL.MYSQLPORT}}/${{MySQL.MYSQLDATABASE}}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC`
+   - `DB_USERNAME=${{MySQL.MYSQLUSER}}`
+   - `DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}`
+   - `REDIS_HOST=${{Redis.REDISHOST}}`
+   - `REDIS_PORT=${{Redis.REDISPORT}}`
+   - `REDIS_USERNAME=${{Redis.REDISUSER}}`
+   - `REDIS_PASSWORD=${{Redis.REDISPASSWORD}}`
+3. Set a unique `APP_JWT_SECRET` (a base64-encoded random 32-byte key), `ADMIN_EMAIL`, and a unique 12–72-byte `ADMIN_PASSWORD`. `PORT` is provided by Railway. Leave SMTP disabled unless you configure its variables.
+4. Deploy the app, then open its generated domain and check `/api/health`.
+
+Keep all secrets in Railway's Variables panel; never put real credentials in GitHub. Review Railway's current plan and usage limits before deploying. Database backups are not enabled automatically on the basic single-node database services, so do not use this setup for important production data without configuring backups.
 
 ## Capacity and data
 
-Registration and cancellation use a database transaction and a write lock on the event row, so simultaneous requests cannot reserve more seats than the event capacity. Events, users, registrations, and tickets are stored in the local H2 file database. To reset development data, stop the app and remove `data/`.
+Registration and cancellation run in a database transaction and take a write lock on the event row, preventing simultaneous reservations from exceeding the event capacity. MySQL stores events, users, registrations, and tickets. Redis tracks repeated failed logins by a normalized, hashed email key; the default limit is five failures per 15 minutes, configurable with `LOGIN_FAILURE_LIMIT` and `LOGIN_WINDOW`.
 
 ## Project milestones
 
-- [x] Create and list events.
-- [x] Persist events in the local database.
-- [x] Persist registrations.
-- [x] Enforce capacity and manage the waitlist.
-- [x] Add attendee accounts, authentication, and admin roles.
-- [x] Add QR tickets, email notifications, and admin analytics.
+- [x] Event creation, listing, and persistence in MySQL.
+- [x] Attendee registration, JWT authentication, and admin roles.
+- [x] Capacity enforcement, waitlists, and transactional seat reservation.
+- [x] QR tickets, email notifications, and admin analytics.
+- [x] Redis-backed login failure limits and Docker Compose setup.
+- [x] Integration tests for authorization, capacity, promotion, QR tickets, and analytics.
