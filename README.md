@@ -2,6 +2,8 @@
 
 A Spring Boot REST API for creating events, registering attendees, managing capacity and waitlists, issuing QR tickets, and viewing admin analytics.
 
+The app also serves a responsive event-discovery frontend at `/` from the same Spring Boot service.
+
 ## Stack
 
 - Java 21 and Spring Boot
@@ -48,6 +50,12 @@ Install Java 21 and run:
 ```
 
 Tests use a temporary H2 database and an in-memory login-attempt tracker. They do not need a running MySQL or Redis instance.
+
+## Frontend
+
+Open `http://localhost:8080/` after starting the app. The frontend is served by Spring Boot, so it uses the same origin and does not need a separate Node server or CORS configuration. It includes searchable event cards, category filters, attendee sign-up and login, registration and waitlist flows, a personal ticket view with authenticated QR loading, registration cancellation, and an admin view for analytics and event creation. The visual system uses a warm editorial palette and original CSS illustrations rather than a generic dashboard template.
+
+On Railway the frontend shares the API service’s generated domain. No secrets are placed in browser code; the UI only stores the signed-in user’s short-lived bearer token in browser local storage.
 
 ## API routes
 
