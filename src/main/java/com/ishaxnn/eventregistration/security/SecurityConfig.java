@@ -30,6 +30,7 @@ public class SecurityConfig {
 						(request, response, exception) -> response.sendError(HttpStatus.UNAUTHORIZED.value())))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.authorizeHttpRequests(auth -> auth
+						.requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/favicon.ico").permitAll()
 						.requestMatchers("/api/health", "/api/auth/**").permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/events", "/api/events/**").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/events").hasRole("ADMIN")
